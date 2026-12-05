@@ -7,6 +7,7 @@
 //            S atelier de peinture
 // Missions : T taxi   N lutin (cadeaux)   D dealer   V évasion   R course   O repo man
 //            X chaos  A grand-papa        F nièce du vieux
+// Arcades : Z DOOM     W ClassiCube (voir src/entities/Arcade.js)
 // Sous une entité, le sol est celui de la case à sa gauche.
 
 // Caractère → image (nom du fichier dans bibliotheque/) et mur ou pas.
@@ -24,7 +25,7 @@ export default `
 #....................................#
 #.....P....C.........................#
 #....................................#
-#...,,,,p,,,...,,,,N,,,...,p,,,$,,...#
+#...,Z,Wp,,,...,,,,N,,,...,p,,,$,,...#
 #...,######,...,######,...,######,...#
 #...,######,...,######,...,######,...#
 #...,######,...,######,...,######,...#
