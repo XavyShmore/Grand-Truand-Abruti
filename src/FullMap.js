@@ -71,7 +71,8 @@ export default class FullMap extends Phaser.Scene {
   }
 
   legend(style) {
-    const items = [{ color: 0xffff00, label: 'Toi' }, ...Object.values(MARKERS), MISSION_MARKER, GOAL_MARKER];
+    const items = [{ color: 0xffff00, label: 'Toi' }, ...Object.values(MARKERS), MISSION_MARKER, GOAL_MARKER,
+      { color: 0xff3b3b, label: 'Pizzeria' }, { color: 0xffa13b, label: 'Livraison' }];
     const g = this.add.graphics();
     const texts = items.map((item, i) => {
       const x = 30, y = 120 + i * 30;
@@ -87,7 +88,7 @@ export default class FullMap extends Phaser.Scene {
 
   open() {
     const game = this.scene.get('game');
-    if (this.isOpen || !game.started || game.dead) return;
+    if (this.isOpen || !game.started || game.dead || this.scene.get('kart')?.running) return;   // pas de carte de la ville sur le circuit
     this.isOpen = true;
     this.closing = false;
     this.scene.pause('game');

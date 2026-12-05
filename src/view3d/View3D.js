@@ -124,18 +124,15 @@ export default class View3D extends Phaser.Scene {
       const a = this.world.yaw + Math.PI / 2;
       const cos = Math.cos(a), sin = Math.sin(a);
       v.set(v.x * cos - v.y * sin, v.x * sin + v.y * cos);
-      player.rotation = this.world.yaw;   // le personnage regarde où vise la caméra
     }
 
     this.world.sync(game, dt);
+    const aim = this.world.aim;
+    if (aim && !player.car && !game.dead) player.rotation = Math.atan2(aim.y - player.y, aim.x - player.x);   // regarde ce qu'il vise
     this.world.render();
 
-    // viseur : là où les balles vont (devant le joueur, à hauteur d'arme)
-    const aim = !player.car && this.world.project(
-      player.x + Math.cos(this.world.yaw) * 400, 24, player.y + Math.sin(this.world.yaw) * 400,
-    );
-    this.crosshair.setVisible(!!aim);
-    if (aim) this.crosshair.setPosition(aim.x, aim.y);
+    // viseur au centre de l'écran : la visée suit le rayon qui passe par là (haut / bas compris)
+    this.crosshair.setVisible(!player.car).setPosition(this.game.config.width / 2, this.game.config.height / 2);
     this.hint.setVisible(!locked && !player.car);
   }
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import Car from '../../entities/Car.js';
 
-// Modèle 3D des voitures (et de toutes les classes qui héritent de Car : PoliceCar, RivalCar…).
+// Modèle 3D des voitures (et de toutes les classes qui héritent de Car : PoliceCar, RepoCar…).
 // Une caisse + une cabine, le sprite 2D collé sur le dessus.
 const box = new THREE.BoxGeometry(1, 1, 1);
 const top = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);

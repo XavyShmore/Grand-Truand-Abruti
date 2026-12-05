@@ -18,6 +18,7 @@ const LOOKS = {
   pedestrian1: [0xd94f4f, 0x3a3a3a],
   pedestrian2: [0x4fa34f, 0x5a4630],
   pedestrian3: [0xe0a030, 0x2f2f45],
+  casino_owner: [0x173968, 0x173968],   // complet bleu du proprio du casino
 };
 const DEFAULT_LOOK = [0x00b8cc, 0x333344];
 
