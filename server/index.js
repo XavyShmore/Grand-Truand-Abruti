@@ -84,10 +84,10 @@ wss.on('connection', (ws) => {
     }
 
     const room = ws.room;
-    // L'hôte part au casino : le joueur suivant reprend la simulation du monde.
+    // L'hôte part au casino : il choisit un joueur resté en ville pour reprendre la simulation du monde.
     if (msg.t === 'handoff') {
-      if (room.host !== ws.id || room.clients.size < 2) return;
-      room.host = [...room.clients.keys()].find((id) => id !== ws.id);
+      if (room.host !== ws.id || msg.id === ws.id || !room.clients.has(msg.id)) return;
+      room.host = msg.id;
       return broadcast(room, { t: 'host', id: room.host });
     }
 

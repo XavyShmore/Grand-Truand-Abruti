@@ -25,7 +25,8 @@ function makeTexture(scene, key, c) {
 }
 
 export default class Arcade extends Entity {
-  static symbol = null;
+  static sprite = TEXTURE;
+  static symbol = 'Q';   // 'A' est grand-papa ; la borne est dans le casino (CasinoMap.js)
   static solid = true;
   static mapMarker = { color: 0xff00ff, r: 6, label: 'Arcade' };
 

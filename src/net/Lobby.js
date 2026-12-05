@@ -3,7 +3,7 @@ import Net from './Net.js';
 // Menu de départ (HTML par-dessus le jeu) : Solo, Créer une partie, ou Rejoindre avec un code.
 // onStart(online) est appelé au lancement : online = null en solo, sinon { net, name, peers }.
 const STYLE = `
-  .lobby { position: fixed; inset: 0; display: grid; place-items: center; font: 18px monospace; color: #fff; }
+  .lobby { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; font: 18px monospace; color: #fff; }
   .lobby .box { background: rgba(0,0,0,.75); border: 3px solid #fff; padding: 24px 28px; display: grid; gap: 12px; width: min(360px, 90vw); }
   .lobby h1 { margin: 0 0 8px; font-size: 28px; text-align: center; color: #ffd23f; }
   .lobby input, .lobby button { font: inherit; padding: 8px 10px; border: 2px solid #fff; background: #222; color: #fff; }

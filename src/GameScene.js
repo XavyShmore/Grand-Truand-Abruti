@@ -77,7 +77,13 @@ export default class GameScene extends Phaser.Scene {
 
   // tiles : les tuiles de la carte ; symbols : entités propres à cette carte (prioritaires). Voir docs/SALLES.md.
   buildMap(map = MAP, tiles = TILES, symbols = {}) {
-    const bySymbol = { ...Object.fromEntries(CLASSES.filter((C) => C.symbol).map((C) => [C.symbol, C])), ...symbols };
+    const tiles = map === casino ? CASINO_TILES : TILES;
+    if (map === casino) createCasinoTextures(this);
+    const bySymbol = {};
+    for (const C of CLASSES.filter((C) => Object.hasOwn(C, 'symbol') && C.symbol)) {
+      if (bySymbol[C.symbol]) throw new Error(`Symbole « ${C.symbol} » utilisé deux fois : ${bySymbol[C.symbol].name} et ${C.name}. Choisis-en un autre.`);
+      bySymbol[C.symbol] = C;
+    }
     const rows = map.trim().split('\n');
     this.worldW = rows[0].length * TILE;
     this.worldH = rows.length * TILE;

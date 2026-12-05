@@ -21,6 +21,8 @@ export default class Sync {
   myCar = null;          // la voiture que je conduis
   roster = new Map();    // id de client → nom (garde les joueurs pendant que je suis au casino)
   away = false;          // au casino : carte à moi seul, je ne vois plus le monde partagé
+  peerAway = new Map();  // id de client → est-il au casino ?
+  handingOff = false;
   lastState = 0;
   lastSnapshot = 0;
 
@@ -47,9 +49,17 @@ export default class Sync {
 
     // au casino, on ignore ce qui concerne le monde partagé
     const world = (fn) => (m) => this.away || fn(m);
-    net.on('peer+', (m) => this.roster.set(m.id, m.name) && !this.away && this.addRemote(m.id, m.name));
-    net.on('peer-', (m) => this.roster.delete(m.id) && this.removeRemote(m.id));
-    net.on('p', world((m) => this.receiveState(m)));
+    net.on('peer+', (m) => this.peerJoined(m.id, m.name));
+    net.on('peer-', (m) => {
+      this.roster.delete(m.id);
+      this.peerAway.delete(m.id);
+      this.removeRemote(m.id);
+    });
+    net.on('p', (m) => {
+      this.peerAway.set(m.from, !!m.away);
+      this.checkHandoff();
+      if (!this.away) this.receiveState(m);
+    });
     net.on('s', world((m) => this.receiveSnapshot(m)));
     net.on('shot', world((m) => this.receiveShot(m)));
     net.on('fx', (m) => this.receiveEffect(m));
@@ -151,12 +161,32 @@ export default class Sync {
     remote.destroy();
   }
 
-  // L'hôte est parti (removeRemote a déjà eu lieu) : si c'est moi le nouvel hôte, je reprends le monde.
+  // Nouvel hôte (l'ancien est parti, ou au casino) : si c'est moi, je reprends le monde.
   receiveHost() {
-    if (this.away && this.net.isHost) return this.roster.size && this.net.send({ t: 'handoff' });   // je suis au casino : au suivant
-    if (!this.net.isHost) return this.scene.say('L\'hôte est parti : ' + this.remotes.get(this.net.hostId)?.label.text + ' reprend la partie');
+    this.handingOff = false;
+    if (!this.net.isHost) return this.scene.say(this.roster.get(this.net.hostId) + ' fait maintenant tourner le monde', 2500);
+    if (this.away) return this.checkHandoff();   // je suis au casino : à un joueur resté en ville, s'il y en a un
     this.takeOverWorld();
-    this.scene.say('L\'hôte est parti : c\'est toi qui fais tourner le monde maintenant.\nGarde cet onglet visible !', 5000);
+    this.onReady();   // un nouveau venu qui devient hôte n'attend plus de snapshot
+    this.scene.say('C\'est toi qui fais tourner le monde maintenant.\nGarde cet onglet visible !', 5000);
+  }
+
+  peerJoined(id, name) {
+    this.roster.set(id, name);
+    this.peerAway.set(id, false);
+    if (!this.away) this.addRemote(id, name);
+    this.checkHandoff();
+  }
+
+  // Je fais tourner le monde mais je suis au casino : je le passe à un joueur resté en ville.
+  // Si tout le monde est au casino, je le garde (personne ne le regarde) jusqu'au retour de quelqu'un.
+  checkHandoff() {
+    if (!this.away || !this.net.isHost || this.handingOff) return;
+    const city = [...this.roster.keys()].find((id) => !this.peerAway.get(id));
+    if (!city) return;
+    this.handingOff = true;
+    setTimeout(() => { this.handingOff = false; }, 2000);   // refusé (joueur parti entre-temps) : on réessaiera
+    this.net.send({ t: 'handoff', id: city });
   }
 
   // Les marionnettes se remettent à penser (les snapshots ont gardé leur position, leur vie, leur image…)
@@ -192,7 +222,8 @@ export default class Sync {
   rejoined(welcome) {
     for (const id of [...this.remotes.keys()]) this.removeRemote(id);
     this.roster = new Map(welcome.peers.map((peer) => [peer.id, peer.name]));
-    if (this.away) return this.net.isHost && this.roster.size && this.net.send({ t: 'handoff' });
+    this.handingOff = false;
+    if (this.away) return this.checkHandoff();
     for (const peer of welcome.peers) this.addRemote(peer.id, peer.name);
     if (this.net.isHost) this.takeOverWorld();
     else for (const e of this.byId.values()) this.puppet(e);
@@ -203,11 +234,12 @@ export default class Sync {
   leaveWorld() {
     if (this.away) return;
     if (this.myCar?.netId != null) this.net.send({ t: 'release', ...this.carState(this.myCar) });
-    if (this.net.isHost && this.roster.size) this.net.send({ t: 'handoff' });   // un autre fait tourner le monde
     this.away = true;
     this.byId.clear();
     this.remotes.clear();   // les avatars sont détruits avec la carte
     this.myCar = null;
+    this.sendState();       // les autres me voient partir tout de suite
+    this.checkHandoff();    // un joueur resté en ville fait tourner le monde
   }
 
   // Retour en ville : la carte vient d'être reconstruite, mêmes numéros que chez les autres.
