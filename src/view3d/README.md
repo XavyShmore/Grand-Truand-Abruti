@@ -5,7 +5,8 @@ Bouton en haut de l'écran ou touche **V** pour passer de la 2D à la 3D. Le cho
 ## Contrôles en 3D (3e personne, par-dessus l'épaule)
 - **Clic dans le jeu** : la souris est capturée et tourne la caméra. **Échap** la libère.
 - **← →** tournent, **↑ ↓** regardent en haut et en bas (pour jouer sans souris).
-- **WASD** bougent par rapport à la caméra : W avance devant. Le clic tire vers le viseur.
+- **WASD** bougent par rapport à la caméra : W avance devant.
+- **Le clic tire vers le viseur, au centre de l'écran.** Un rayon part de la caméra et passe par le viseur : on vise ce qu'il touche (mur, sol, voiture, personne). Regarder vers le bas vise plus près, vers le haut plus loin. Les balles 3D montent ou descendent vers la cible.
 - **En voiture** : la caméra se replace derrière le char. La conduite ne change pas.
 - La caméra s'approche quand un mur se trouve entre elle et le joueur.
 Tout se règle dans `config.js`, section `camera`.
@@ -13,7 +14,8 @@ Tout se règle dans `config.js`, section `camera`.
 ## Le principe
 La 3D ne change **rien** au jeu. Phaser fait encore tout : la physique, les missions, la police, les collisions.
 À chaque image, `World3D.js` lit l'état du jeu et le dessine en 3D :
-- la **carte** (`map.js`) devient des blocs : les hauteurs sont dans `config.js` ;
+- la **carte** affichée (`gameScene.currentMap` : la ville de `map.js` ou le casino de `CasinoMap.js`) devient des blocs. Les hauteurs, par image de case, sont dans `config.js`. Une nouvelle carte s'ajoute dans `MAPS` (`World3D.js`), et son ambiance dans `config.maps` ;
+- les **textes au sol** de GameScene (ex. enseignes CASINO) deviennent des enseignes qui flottent ;
 - chaque **entité** de `scene.entities` reçoit un objet 3D à sa position `x/y`, avec sa `rotation`.
 
 Une nouvelle entité apparaît donc en 3D **automatiquement**, avec le modèle par défaut (`defaultModel.js`) :

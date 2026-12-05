@@ -1,11 +1,20 @@
 import * as THREE from 'three';
 import MAP, { TILES } from '../map.js';
-import { ground } from '../missions/places.js';
+import CASINO, { TILES as CASINO_TILES } from '../CasinoMap.js';
+import TRACK, { TILES as TRACK_TILES } from '../kart/track.js';
 import config from './config.js';
 import defaultModel from './defaultModel.js';
 
 // Tous les fichiers de models/ sont chargés automatiquement : { for: UneClasse, create, update }.
 const MODELS = Object.values(import.meta.glob('./models/*.js', { eager: true })).map((m) => m.default);
+
+// Les cartes que GameScene peut afficher (gameScene.currentMap). Une nouvelle carte ? Ajoute-la ici ;
+// son « name » choisit l'ambiance dans config.maps (ciel, sol autour, brouillard).
+const MAPS = [
+  { name: 'city', map: MAP, tiles: TILES },
+  { name: 'casino', map: CASINO, tiles: CASINO_TILES },
+  { name: 'kart', map: TRACK, tiles: TRACK_TILES },
+];
 
 const TILE = 64;
 
@@ -37,6 +46,8 @@ export default class World3D {
     this.camera = new THREE.PerspectiveCamera(config.camera.fov, game.config.width / game.config.height, 1, 5000);
     this.raycaster = new THREE.Raycaster();
     this.walls = [];            // meshes qui bloquent la caméra (bâtiments)
+    this.aimTargets = [];       // terrain que le viseur peut toucher
+    this.aim = null;            // { x, y, height, dist } : ce que vise le joueur
     this.yaw = 0;               // direction du regard, même convention que entity.rotation (0 = vers la droite de la carte)
     this.pitch = -0.12;         // regard vers le haut / le bas
   }
@@ -46,13 +57,6 @@ export default class World3D {
     const c = config.camera;
     this.yaw += dx;
     this.pitch = Math.min(c.pitch[1], Math.max(c.pitch[0], this.pitch - dy));
-  }
-
-  // Le point du monde 2D que vise le joueur : tout droit devant, dans la direction du regard.
-  aimPoint(player, out) {
-    out.x = player.x + Math.cos(this.yaw) * 1000;
-    out.y = player.y + Math.sin(this.yaw) * 1000;
-    return out;
   }
 
   // Un point 3D → coordonnées de l'écran du jeu (0–1280, 0–720), ou null s'il est derrière la caméra.
@@ -75,25 +79,35 @@ export default class World3D {
 
   setVisible(on) {
     this.renderer.domElement.style.display = on ? 'block' : 'none';
-    if (on && !this.terrain) this.buildTerrain();
   }
 
-  // ---------- terrain : une InstancedMesh par type de case ----------
-  buildTerrain() {
-    this.terrain = new THREE.Group();
-    const rows = MAP.trim().split('\n');
-    const byChar = new Map();
-    rows.forEach((row, ty) => [...row].forEach((_, tx) => {
-      const ch = ground(tx, ty);
-      if (!byChar.has(ch)) byChar.set(ch, []);
-      byChar.get(ch).push({ tx, ty });
+  // ---------- terrain : une InstancedMesh par image de case ----------
+  // Reconstruit quand GameScene change de carte (ville ↔ casino) : on suit gameScene.currentMap.
+  buildTerrain(gameScene) {
+    this.clearTerrain();
+    const map = gameScene.currentMap ?? MAP;
+    const entry = MAPS.find((m) => m.map === map) ?? MAPS[0];
+    const tiles = entry.tiles;
+    const look = { ...config.scene, ...config.maps[entry.name] };
+    this.scene.background.setHex(look.sky);
+    this.scene.fog.color.setHex(look.sky);
+    [this.scene.fog.near, this.scene.fog.far] = look.fog;
+
+    const rows = map.trim().split('\n');
+    const byImage = new Map();
+    rows.forEach((row, ty) => [...row].forEach((ch, tx) => {
+      // sous une entité, le sol est celui de la case à gauche (comme GameScene.buildMap)
+      let tile = tiles[ch];
+      if (!tile) { const left = tiles[row[tx - 1]]; tile = left && !left.wall ? left : tiles[','] ?? Object.values(tiles)[0]; }
+      if (!byImage.has(tile.image)) byImage.set(tile.image, { tile, cells: [] });
+      byImage.get(tile.image).cells.push({ tx, ty });
     }));
 
     const box = new THREE.BoxGeometry(1, 1, 1);
     const base = -30;   // le dessous de toutes les cases
-    for (const [ch, cells] of byChar) {
-      const rule = config.tiles[ch] ?? config.defaultTile;
-      const top = new THREE.MeshLambertMaterial({ map: this.texture(TILES[ch]?.image) });
+    for (const [image, { tile, cells }] of byImage) {
+      const rule = config.tiles[image] ?? (tile.wall ? config.defaultWall : config.defaultTile);
+      const top = new THREE.MeshLambertMaterial({ map: this.texture(image) });
       const side = new THREE.MeshLambertMaterial({ map: top.map, color: rule.sideColor ?? 0xb0b0b0 });
       const mesh = new THREE.InstancedMesh(box, [side, side, top, side, side, side], cells.length);
       const m = new THREE.Matrix4();
@@ -103,16 +117,49 @@ export default class World3D {
         mesh.setMatrixAt(i, m);
       });
       this.terrain.add(mesh);
-      if (TILES[ch]?.wall) this.walls.push(mesh);
+      if (tile.wall) this.walls.push(mesh);
+      this.aimTargets.push(mesh);
     }
-    // sol à perte de vue autour de la ville
+    // sol à perte de vue autour de la carte
     const outside = new THREE.Mesh(
       new THREE.PlaneGeometry(20000, 20000).rotateX(-Math.PI / 2),
-      new THREE.MeshLambertMaterial({ color: config.scene.outside }),
+      new THREE.MeshLambertMaterial({ color: look.outside }),
     );
     outside.position.set(rows[0].length * TILE / 2, base, rows.length * TILE / 2);
     this.terrain.add(outside);
+    this.aimTargets.push(outside);
+
+    // les textes posés au sol par GameScene (ex. enseignes CASINO) deviennent des enseignes 3D
+    for (const obj of gameScene.ground?.getChildren() ?? []) {
+      if (!obj.canvas || !obj.text) continue;
+      const copy = document.createElement('canvas');
+      copy.width = obj.canvas.width; copy.height = obj.canvas.height;
+      copy.getContext('2d').drawImage(obj.canvas, 0, 0);
+      const tex = new THREE.CanvasTexture(copy);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, fog: false }));
+      const scale = config.scene.signScale;
+      sign.scale.set(obj.width * scale, obj.height * scale, 1);
+      sign.position.set(obj.x, config.scene.signHeight, obj.y);
+      this.terrain.add(sign);
+    }
+
     this.scene.add(this.terrain);
+    this.builtMap = map;
+    this.builtGround = gameScene.ground;
+  }
+
+  clearTerrain() {
+    if (this.terrain) {
+      this.scene.remove(this.terrain);
+      this.terrain.traverse((o) => {
+        o.geometry?.dispose();
+        for (const mat of [].concat(o.material ?? [])) { if (mat.map?.isCanvasTexture) mat.map.dispose(); mat.dispose(); }
+      });
+    }
+    this.terrain = new THREE.Group();
+    this.walls = [];
+    this.aimTargets = [];
   }
 
   // ---------- entités ----------
@@ -125,6 +172,10 @@ export default class World3D {
   }
 
   sync(gameScene, dt) {
+    if (gameScene.currentMap !== this.builtMap || gameScene.ground !== this.builtGround) {
+      this.buildTerrain(gameScene);
+      this.cameraReady = false;   // changement de carte : la caméra saute au lieu de glisser
+    }
     const seen = new Set();
     for (const entity of gameScene.entities.getChildren()) {
       if (!entity.active) continue;
@@ -149,6 +200,37 @@ export default class World3D {
     }
 
     this.followCamera(gameScene.player, dt);
+    this.updateAim(gameScene.player);
+  }
+
+  // ---------- visée : rayon depuis la caméra à travers le centre de l'écran (le viseur) ----------
+  // On vise ce qu'il y a sous le viseur : un mur, le sol, une voiture, quelqu'un… ou le ciel.
+  // Regarder vers le bas vise plus près, vers le haut plus loin ; this.aim.height sert aux balles 3D.
+  updateAim(player) {
+    if (player.car) { this.aim = null; return; }
+    this.camera.updateMatrixWorld();
+    this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+    const targets = [...this.aimTargets];
+    for (const [entity, obj] of this.objects) {
+      if (entity.solid && entity !== player && obj.visible) targets.push(obj);
+    }
+    const hit = this.raycaster.intersectObjects(targets, true)[0];
+    const point = hit ? hit.point : this.raycaster.ray.at(3000, new THREE.Vector3());
+
+    // jamais derrière le joueur : au moins un peu devant lui
+    const fx = Math.cos(this.yaw), fz = Math.sin(this.yaw);
+    let dx = point.x - player.x, dz = point.z - player.y;
+    const ahead = dx * fx + dz * fz;
+    const minAhead = config.camera.minAimDistance;
+    if (ahead < minAhead) { dx += fx * (minAhead - ahead); dz += fz * (minAhead - ahead); }
+    this.aim = { x: player.x + dx, y: player.y + dz, height: point.y, dist: Math.hypot(dx, dz) };
+  }
+
+  // Le point du monde 2D que vise le joueur (lu par Player.js via la caméra Phaser).
+  aimPoint(player, out) {
+    out.x = this.aim?.x ?? player.x + Math.cos(this.yaw) * 1000;
+    out.y = this.aim?.y ?? player.y + Math.sin(this.yaw) * 1000;
+    return out;
   }
 
   // ---------- caméra 3e personne, par-dessus l'épaule ----------
@@ -164,9 +246,10 @@ export default class World3D {
     const fx = Math.cos(this.yaw), fz = Math.sin(this.yaw);   // devant
     const rx = -fz, rz = fx;                                    // à droite
     const pivot = new THREE.Vector3(target.x, c.headHeight, target.y);
+    // regarder en bas monte la caméra (et l'inverse), comme une caméra qui tourne autour du joueur
     const wanted = new THREE.Vector3(
       target.x - fx * c.distance + rx * c.shoulder,
-      c.height,
+      Math.max(15, c.height - Math.sin(this.pitch) * c.distance * c.orbit),
       target.y - fz * c.distance + rz * c.shoulder,
     );
 

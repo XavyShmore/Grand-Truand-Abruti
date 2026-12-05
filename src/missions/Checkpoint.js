@@ -7,12 +7,13 @@ export default class Checkpoint extends Entity {
   static sprite = 'mission_ring';
 
   mapMarker = GOAL_MARKER;
+  ringColor = 0xff4fd8;   // rose ; une sous-classe peut changer la couleur (2D et 3D)
   pulse = 0;
 
   constructor(scene, x, y) {
     ensureMissionTextures(scene);
     super(scene, x, y);
-    this.setDepth(-5);
+    this.setDepth(-5).setTint(this.ringColor);
   }
 
   onUpdate(dt) {
