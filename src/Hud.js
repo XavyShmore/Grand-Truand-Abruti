@@ -30,7 +30,8 @@ export default class Hud extends Phaser.Scene {
     const game = this.scene.get('game');
     const p = game.player;
     if (!p) return;
-    this.stats.setText(`Vie ${Math.max(0, Math.ceil(p.hp))}   $${p.money}   Balles ${p.ammo}`);
+    const weapon = p.weapons[p.weapon];
+    this.stats.setText(`Vie ${Math.max(0, Math.ceil(p.hp))}   $${p.money}   ${weapon.name} ${weapon.magazineAmmo}/${weapon.reserveAmmo}`);
     this.stars.setText('★'.repeat(game.wanted) + '☆'.repeat(5 - game.wanted));
   }
 }

@@ -44,7 +44,7 @@ export default class GameScene extends Phaser.Scene {
     this.player = null;
     this.currentMap = null;
     this.casinoPending = false;
-    this.keys = this.input.keyboard.addKeys('W,A,S,D,E,R,SPACE,F1');
+    this.keys = this.input.keyboard.addKeys('W,A,S,D,E,R,SPACE,F1,ONE,TWO,THREE');
     this.wanted = 0;          // étoiles de police (0 à 5)
     this.lastCrime = 0;
     this.started = this.dead = false;
