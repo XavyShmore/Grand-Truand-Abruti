@@ -19,6 +19,8 @@ export default class Sync {
   remotes = new Map();   // id de client → RemotePlayer
   nextId = 1;
   myCar = null;          // la voiture que je conduis
+  roster = new Map();    // id de client → nom (garde les joueurs pendant que je suis au casino)
+  away = false;          // au casino : carte à moi seul, je ne vois plus le monde partagé
   lastState = 0;
   lastSnapshot = 0;
 
@@ -35,6 +37,7 @@ export default class Sync {
     // Les suivantes sont enregistrées une fois leur constructeur terminé (owner, damage… sont alors remplis).
     scene.entities.createCallback = (e) => queueMicrotask(() => this.register(e));
     for (const peer of peers) this.addRemote(peer.id, peer.name);
+    for (const peer of peers) this.roster.set(peer.id, peer.name);
 
     this.ready = new Promise((resolve) => {
       this.onReady = resolve;
@@ -42,17 +45,19 @@ export default class Sync {
       else setTimeout(resolve, 5000);   // au cas où l'hôte ne répondrait pas
     });
 
-    net.on('peer+', (m) => this.addRemote(m.id, m.name));
-    net.on('peer-', (m) => this.removeRemote(m.id));
-    net.on('p', (m) => this.receiveState(m));
-    net.on('s', (m) => this.receiveSnapshot(m));
-    net.on('shot', (m) => this.receiveShot(m));
+    // au casino, on ignore ce qui concerne le monde partagé
+    const world = (fn) => (m) => this.away || fn(m);
+    net.on('peer+', (m) => this.roster.set(m.id, m.name) && !this.away && this.addRemote(m.id, m.name));
+    net.on('peer-', (m) => this.roster.delete(m.id) && this.removeRemote(m.id));
+    net.on('p', world((m) => this.receiveState(m)));
+    net.on('s', world((m) => this.receiveSnapshot(m)));
+    net.on('shot', world((m) => this.receiveShot(m)));
     net.on('fx', (m) => this.receiveEffect(m));
-    net.on('interact', (m) => this.receiveInteract(m));
-    net.on('claim', (m) => this.receiveClaim(m));
-    net.on('grant', (m) => this.receiveGrant(m));
+    net.on('interact', world((m) => this.receiveInteract(m)));
+    net.on('claim', world((m) => this.receiveClaim(m)));
+    net.on('grant', world((m) => this.receiveGrant(m)));
     net.on('deny', (m) => scene.say(m.msg));
-    net.on('release', (m) => this.receiveRelease(m));
+    net.on('release', world((m) => this.receiveRelease(m)));
     net.on('host', () => this.receiveHost());
     net.on('closed', () => this.reconnect());
 
@@ -70,13 +75,14 @@ export default class Sync {
       e.x = Phaser.Math.Linear(e.x, e.target.x, 0.25);
       e.y = Phaser.Math.Linear(e.y, e.target.y, 0.25);
       e.rotation = Phaser.Math.Angle.RotateTo(e.rotation, e.target.r, 0.3);
+      e.syncDecor?.();   // hélicoptère : ombre et rotor suivent la carcasse
     }
     if (time - this.lastState >= 50) {
       this.lastState = time;
       this.sendState();
       this.label.setText('Partie ' + this.net.code + ' · ' + (this.remotes.size + 1) + ' joueur(s)' + (this.net.isHost ? ' · hôte' : ''));
     }
-    if (this.net.isHost && time - this.lastSnapshot >= 100) {
+    if (this.net.isHost && !this.away && time - this.lastSnapshot >= 100) {
       this.lastSnapshot = time;
       this.sendSnapshot();
     }
@@ -84,7 +90,7 @@ export default class Sync {
 
   // ---------- entités ----------
   register(e) {
-    if (!e.active || e.isPlayer) return;
+    if (!e.active || e.isPlayer || this.away) return;
     const kind = e.constructor.net ?? 'world';
     if (kind === 'event') return e.fromNet || this.announce(e);
     if (kind !== 'world' || this.byId.get(e.netId) === e) return;
@@ -147,6 +153,7 @@ export default class Sync {
 
   // L'hôte est parti (removeRemote a déjà eu lieu) : si c'est moi le nouvel hôte, je reprends le monde.
   receiveHost() {
+    if (this.away && this.net.isHost) return this.roster.size && this.net.send({ t: 'handoff' });   // je suis au casino : au suivant
     if (!this.net.isHost) return this.scene.say('L\'hôte est parti : ' + this.remotes.get(this.net.hostId)?.label.text + ' reprend la partie');
     this.takeOverWorld();
     this.scene.say('L\'hôte est parti : c\'est toi qui fais tourner le monde maintenant.\nGarde cet onglet visible !', 5000);
@@ -169,23 +176,48 @@ export default class Sync {
     for (let attempt = 1; ; attempt++) {
       this.scene.say('Connexion perdue… reconnexion (essai ' + attempt + ')', 999999);
       await new Promise((resolve) => setTimeout(resolve, Math.min(attempt, 5) * 1000));
+      let welcome;
       try {
-        const welcome = await this.net.start(this.name, this.net.code, true);
-        this.reconnecting = false;
-        return this.rejoined(welcome);
+        welcome = await this.net.start(this.name, this.net.code, true);
       } catch {
         this.net.leave();
+        continue;
       }
+      this.reconnecting = false;
+      return this.rejoined(welcome);
     }
   }
 
   // De retour dans la partie, avec un nouvel id : on repart de la liste de joueurs du serveur.
   rejoined(welcome) {
     for (const id of [...this.remotes.keys()]) this.removeRemote(id);
+    this.roster = new Map(welcome.peers.map((peer) => [peer.id, peer.name]));
+    if (this.away) return this.net.isHost && this.roster.size && this.net.send({ t: 'handoff' });
     for (const peer of welcome.peers) this.addRemote(peer.id, peer.name);
     if (this.net.isHost) this.takeOverWorld();
     else for (const e of this.byId.values()) this.puppet(e);
     this.scene.say('Reconnecté !', 2000);
+  }
+
+  // ---------- casino (GameScene.changeMap) : une carte à moi seul ----------
+  leaveWorld() {
+    if (this.away) return;
+    if (this.myCar?.netId != null) this.net.send({ t: 'release', ...this.carState(this.myCar) });
+    if (this.net.isHost && this.roster.size) this.net.send({ t: 'handoff' });   // un autre fait tourner le monde
+    this.away = true;
+    this.byId.clear();
+    this.remotes.clear();   // les avatars sont détruits avec la carte
+    this.myCar = null;
+  }
+
+  // Retour en ville : la carte vient d'être reconstruite, mêmes numéros que chez les autres.
+  enterWorld() {
+    this.away = false;
+    this.nextId = 1;
+    this.mapDone = false;
+    for (const e of this.scene.entities.getChildren()) this.register(e);
+    this.mapDone = true;
+    for (const [id, name] of this.roster) this.addRemote(id, name);
   }
 
   // ---------- mon joueur ----------
@@ -193,9 +225,10 @@ export default class Sync {
     const p = this.scene.player;
     this.net.send({
       t: 'p', name: this.name,
-      x: Math.round(p.x), y: Math.round(p.y), r: +p.rotation.toFixed(2), vis: p.visible ? 1 : 0,
+      x: Math.round(p.x), y: Math.round(p.y), r: +p.rotation.toFixed(2), vis: p.visible && !this.away ? 1 : 0,
       hp: Math.ceil(p.hp), money: p.money, ammo: p.ammo, wanted: p.wanted, dead: this.scene.dead ? 1 : 0,
-      car: p.car ? this.carState(p.car) : null,
+      away: this.away ? 1 : 0,
+      car: p.car?.netId != null && !this.away ? this.carState(p.car) : null,   // une voiture de mission reste chez moi
     });
   }
 
@@ -278,7 +311,10 @@ export default class Sync {
     if (e.owner === this.scene.player) owner = { p: this.net.id };
     else if (e.owner?.netId != null && !e.owner.puppet) owner = { id: e.owner.netId };   // un policier de l'hôte
     else return;
-    this.net.send({ t: 'shot', c: NAMES.get(e.constructor), x: Math.round(e.x), y: Math.round(e.y), a: e.rotation, dmg: e.damage, owner });
+    this.net.send({
+      t: 'shot', c: NAMES.get(e.constructor), x: Math.round(e.x), y: Math.round(e.y), a: e.rotation,
+      dmg: e.damage, spd: Math.round(e.body.velocity.length()), owner,
+    });
   }
 
   receiveShot(m) {
@@ -286,7 +322,7 @@ export default class Sync {
     if (!C) return;
     const owner = (m.owner.p ? this.playerById(m.owner.p) : this.byId.get(m.owner.id)) ?? {};
     if (owner.isRemote) owner.lastShot = this.scene.time.now;   // fait fuir les piétons
-    const shot = new C(this.scene, m.x, m.y, m.a, owner);
+    const shot = new C(this.scene, m.x, m.y, m.a, owner, { damage: m.dmg, speed: m.spd });
     shot.fromNet = true;
     if (m.dmg != null) shot.damage = m.dmg;
   }

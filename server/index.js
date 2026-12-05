@@ -83,8 +83,15 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    // Tout le reste est relayé : à « to » (un id ou 'host'), sinon à tous les autres.
     const room = ws.room;
+    // L'hôte part au casino : le joueur suivant reprend la simulation du monde.
+    if (msg.t === 'handoff') {
+      if (room.host !== ws.id || room.clients.size < 2) return;
+      room.host = [...room.clients.keys()].find((id) => id !== ws.id);
+      return broadcast(room, { t: 'host', id: room.host });
+    }
+
+    // Tout le reste est relayé : à « to » (un id ou 'host'), sinon à tous les autres.
     msg.from = ws.id;
     const to = msg.to === 'host' ? room.host : msg.to;
     if (to) {

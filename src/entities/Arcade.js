@@ -36,6 +36,7 @@ export default class Arcade extends Entity {
     start: '',          // bulle quand on lance le jeu
     end: '',            // bulle quand on revient en ville
   };
+  static net = 'local';   // multijoueur : chacun joue à DOOM sur son écran
 
   constructor(scene, x, y) {
     makeTexture(scene, new.target.sprite, new.target.game.colors);
@@ -50,9 +51,12 @@ export default class Arcade extends Entity {
     if (document.getElementById(OVERLAY_ID)) return;
     const { url, start, end } = this.constructor.game;
     const scene = this.scene;
-    scene.input.keyboard.enabled = false;   // le clavier va au jeu
-    scene.physics.pause();
-    scene.started = false;                   // GameScene.update ne fait plus avancer le monde
+    scene.input.keyboard.enabled = false;   // le clavier va à DOOM
+    player.stop();
+    if (!scene.net) {                        // en multi, le monde des autres continue
+      scene.physics.pause();
+      scene.started = false;                 // GameScene.update ne fait plus avancer le monde
+    }
 
     const overlay = document.createElement('div');
     overlay.id = OVERLAY_ID;
@@ -77,9 +81,12 @@ export default class Arcade extends Entity {
       overlay.remove();
       scene.input.keyboard.enabled = true;
       scene.input.keyboard.resetKeys();
-      scene.physics.resume();
-      scene.started = true;
+      if (!scene.net) {
+        scene.physics.resume();
+        scene.started = true;
+      }
       if (end) scene.say(end);
+      scene.say('Retour à la réalité. Les démons de Mars peuvent attendre.');
     };
     const onKey = (e) => { if (e.code === 'F10') { e.preventDefault(); quit(); } };
     close.addEventListener('click', quit);

@@ -51,6 +51,7 @@ export default class RemotePlayer extends Entity {
     this.target = state;
     this.stats = { hp: state.hp, money: state.money, ammo: state.ammo, wanted: state.wanted };
     this.dead = !!state.dead;
+    this.away = !!state.away;   // au casino : invisible, et la police l'oublie
     const visible = !!state.vis && !state.car;
     this.setVisible(visible);
     this.label.setVisible(visible);

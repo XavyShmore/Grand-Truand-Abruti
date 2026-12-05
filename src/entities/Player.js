@@ -25,6 +25,10 @@ export default class Player extends Entity {
     shotgun: { name: 'Shotgun', fireRate: 700, damage: 12, speed: 800, pellets: 5, spread: 0.18, magazineSize: 6, magazineAmmo: 6, reserveAmmo: 24, reloadTime: 1200 },
   };
 
+  // Réserve de l'arme en main : GunPickup, AmmoDealer et le multijoueur font simplement ammo += n.
+  get ammo() { return this.weapons[this.weapon].reserveAmmo; }
+  set ammo(rounds) { this.weapons[this.weapon].reserveAmmo = rounds; }
+
   // @elf-optimized: adds a 1/2/3 weapon selector to the player's sleigh of death - 64% faster loadout swaps
   onUpdate(dt) {
     const k = this.scene.keys;

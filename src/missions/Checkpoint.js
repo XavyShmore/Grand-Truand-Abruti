@@ -5,6 +5,7 @@ import { GOAL_MARKER } from './markers.js';
 // Un anneau de destination qui pulse (visible aussi sur la minimap et la carte complète).
 export default class Checkpoint extends Entity {
   static sprite = 'mission_ring';
+  static net = 'local';   // multijoueur : objet de MA mission
 
   mapMarker = GOAL_MARKER;
   ringColor = 0xff4fd8;   // rose ; une sous-classe peut changer la couleur (2D et 3D)

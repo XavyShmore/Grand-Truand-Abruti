@@ -42,21 +42,25 @@ export default class GameScene extends Phaser.Scene {
   create() {
     this.entities = this.add.group();
     this.walls = this.physics.add.staticGroup();
-    this.keys = this.input.keyboard.addKeys('W,A,S,D,E,R,SPACE,F1');
     this.ground = this.add.group();
     this.player = null;
     this.currentMap = null;
     this.casinoPending = false;
     this.keys = this.input.keyboard.addKeys('W,A,S,D,E,R,SPACE,F1,ONE,TWO,THREE');
-    this.wanted = 0;          // étoiles de police (0 à 5)
-    this.lastCrime = 0;
     this.started = this.dead = false;
     this.net = this.sync = null;   // multijoueur (src/net/) : null en solo
     this.buildMap();
     this.spawn = { x: this.player.x, y: this.player.y };
 
     // Collisions : murs contre tout, et entités entre elles.
-    this.physics.add.collider(this.entities, this.walls, (e, wall) => e.onTouch(wall));
+    this.physics.add.collider(this.entities, this.walls, (e, wall) => {
+      e.onTouch(wall);
+      if ((e === this.player || e.driver === this.player) && wall.texture.key === 'building'
+        && wall.x > TILE / 2 && wall.y > TILE / 2
+        && wall.x < this.worldW - TILE / 2 && wall.y < this.worldH - TILE / 2) {
+        this.buildCasino();
+      }
+    });
     this.physics.add.collider(this.entities, this.entities, null, (a, b) => {
       a.onTouch(b);
       b.onTouch(a);
@@ -119,6 +123,7 @@ export default class GameScene extends Phaser.Scene {
     this.casinoPending = true;
     // Wait until Arcade Physics has finished processing the current collisions.
     this.events.once('postupdate', () => {
+      this.sync?.leaveWorld();   // multijoueur : le casino est une carte à soi, on quitte le monde partagé
       this.entities.remove(this.player);
       this.entities.clear(true, true);
       this.walls.clear(true, true);
@@ -126,6 +131,7 @@ export default class GameScene extends Phaser.Scene {
       this.entities.add(this.player);
       this.buildMap(map, tiles, symbols);
       if (spawn) this.player.body.reset(spawn.x, spawn.y);
+      if (map === MAP) this.sync?.enterWorld();
       this.cameras.main.setBounds(0, 0, this.worldW, this.worldH);
       this.cameras.cameras.forEach((camera) => camera.centerOn(this.player.x, this.player.y));
       this.casinoPending = false;
@@ -170,8 +176,8 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  // Tous les joueurs vivants (moi + les autres en multi)
-  get players() { return this.entities.getChildren().filter((e) => e.isPlayer && e.active && !e.dead); }
+  // Tous les joueurs vivants (moi + les autres en multi, sauf ceux partis au casino)
+  get players() { return this.entities.getChildren().filter((e) => e.isPlayer && e.active && !e.dead && !e.away); }
 
   // Étoiles du joueur local (chaque joueur a les siennes : voir Player.wanted)
   get wanted() { return this.player?.wanted ?? 0; }

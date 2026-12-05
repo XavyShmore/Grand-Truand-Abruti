@@ -522,3 +522,69 @@ connexion perdue doit essayer de se recconnecter svp
 
 deploy but stop testing here i'll merge main into my branch
 
+## 2026-12-05T02:17:31+01:00
+
+yo i merged check that multiweapons, casino etc is not broken
+
+## 2026-12-05T02:18:17+01:00
+
+yo i merged check that multiweapons, casino etc is not broken, but no GIT commands
+
+## 2026-12-05T02:21:24+01:00
+
+try to avoid merge conflicts in future, like by adding files rather than editing when possible
+
+## 2026-12-05T02:23:19+01:00
+
+yo check the changes uncommited and commited on this branch without commiting more, and tell me what needs fixing. a bunch of features are being merged so watch for conflicts
+
+## 2026-12-05T02:23:32+01:00
+
+<task-notification>
+<task-id>bhfutfue7</task-id>
+<tool-use-id>toolu_01KBcXbBvX975HDV7Yp5Cp89</tool-use-id>
+<output-file>C:\Users\houde\AppData\Local\Temp\claude\C--Desktop-Prog2023-SideQuests-Grand-Truand-Abruti\4b7e4ebe-9c95-49dc-ac97-d935d6b73b85\tasks\bhfutfue7.output</output-file>
+<status>failed</status>
+<summary>Background command "Run local relay with reconnect support" failed with exit code 127</summary>
+</task-notification>
+
+## 2026-12-05T02:23:56+01:00
+
+i didnt ask for git
+
+## 2026-12-05T02:26:33+01:00
+
+<task-notification>
+<task-id>btjztjlrj</task-id>
+<tool-use-id>toolu_01TeHatp3zsVMowKNhRskPmx</tool-use-id>
+<output-file>C:\Users\houde\AppData\Local\Temp\claude\C--Desktop-Prog2023-SideQuests-Grand-Truand-Abruti\4b7e4ebe-9c95-49dc-ac97-d935d6b73b85\tasks\btjztjlrj.output</output-file>
+<status>failed</status>
+<summary>Background command "Run second dev server pointed at local relay" failed with exit code 127</summary>
+</task-notification>
+
+## 2026-12-05T02:28:14+01:00
+
+<pasted_content id="51fe">
+ 1. [P1] Startup menu sits behind the game canvas. World3D.js:27 (src/view3d/World3D.js:27) gives the canvas z-index: 1, while the fixed lobby:6 (src/net/Lobby.js:6) has no z-index. This puts the canvas
+     above the menu and intercepts clicks. Raise the lobby above both canvases. 
+ 
+  2. [P1] Duplicate symbols silently remove features. The entity registry:81 (src/GameScene.js:81) overwrites duplicate keys: CasinoOwner replaces AmmoDealer on D, and Grandpa replaces Arcade on A. Give
+     them distinct symbols, update the maps, and reject duplicate registrations. 
+ 
+  3. [P1] Casino hosting can loop indefinitely. When both players enter the casino, receiveHost():156 (src/net/Sync.js:156) immediately hands hosting back. The relay selects the other player, who repeats
+     it. A targeted check reproduced continuous handoffs. Track eligible city players and stop handing off when none remain. 
+ 
+  4. [P1] Joining while the sole host is inside the casino leaves the city unsimulated. The join handler:50 (src/net/Sync.js:50) records the guest but never transfers hosting. The existing host
+     suppresses world updates while away. Transfer hosting to the arriving city player. 
+ 
+  5. [P1] Opening the map or Stunt Ride freezes multiplayer simulation when you’re hosting. Both FullMap.js:93 (src/FullMap.js:93) and StuntRideAddon.js:212 (src/entities/StuntRideAddon.js:212) pause
+     GameScene, stopping world simulation and synchronization. Keep those running online or transfer hosting first. 
+ 
+  6. [P2] Casino transitions leave both map displays showing the city. World3D.js:84 (src/view3d/World3D.js:84) and FullMap.js:32 (src/FullMap.js:32) build terrain from the fixed city map. Casino
+     entities therefore appear against unrelated terrain and walls. Rebuild from the active map when it changes.
+</pasted_content id="51fe">
+
+## 2026-12-05T02:29:53+01:00
+
+keep reviewingf
+
