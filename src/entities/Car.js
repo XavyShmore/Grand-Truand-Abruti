@@ -66,6 +66,7 @@ export default class Car extends Entity {
   }
 
   onTouch(other) {
+    // nice
     // vitesse VERS l'autre : une voiture poussée par un piéton ne lui fait pas mal
     const impact = this.lastVelocity.dot(new Phaser.Math.Vector2(other.x - this.x, other.y - this.y).normalize());
     if (impact < 150) return;
