@@ -7,7 +7,7 @@
 //            S atelier de peinture   1 porte du casino   2 porte de l'arcade (voir docs/SALLES.md)
 // Missions : T taxi   N lutin (cadeaux)   D dealer   V évasion   R course   O repo man
 //            X chaos  G grand-papa        F nièce du vieux
-// Arcades :  Z DOOM   W ClassiCube (voir src/entities/Arcade.js)
+// Arcades :  Z DOOM   W ClassiCube   Q Stunt Ride (voir src/entities/Arcade.js)
 // Sous une entité, le sol est celui de la case à sa gauche.
 
 // Caractère → image (nom du fichier dans bibliotheque/) et mur ou pas.
