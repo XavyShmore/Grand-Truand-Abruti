@@ -14,6 +14,8 @@ export default class Player extends Entity {
   money = 0;
   car = null;         // la voiture que je conduis
   lastShot = 0;
+  wanted = 0;         // étoiles de police (0 à 5)
+  lastCrime = 0;
   weapon = 'pistol';
   reloading = false;
   reloadEvent = null;
@@ -100,8 +102,10 @@ export default class Player extends Entity {
     this.scene.cameras.main.shake(100, 0.005);
   }
 
-  onDeath() {
+  onDeath(from) {
+    if (this.dead) return;
     this.setTint(0x880000);
+    if (from?.isPlayer && from !== this) this.scene.addWanted(1, from);   // tuer un autre joueur : 1 étoile
     this.scene.gameOver();
   }
 }

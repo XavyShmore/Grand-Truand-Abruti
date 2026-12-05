@@ -9,7 +9,7 @@ export default class GunPickup extends Entity {
   onTouch(other) {
     if (!other.isPlayer) return;
     other.weapons[other.weapon].reserveAmmo += 30;
-    this.scene.say('+30 balles en réserve');
+    if (other === this.scene.player) this.scene.say('+30 balles');   // un autre joueur : le message s'affiche chez lui
     this.scene.sound.play('coin');
     this.destroy();
   }

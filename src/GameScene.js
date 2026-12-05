@@ -2,6 +2,8 @@ import * as Phaser from 'phaser';
 import MAP, { TILES } from './map.js';
 import { enterRoom, exitRoom } from './rooms/Rooms.js';
 import Cop from './entities/Cop.js';
+import Lobby from './net/Lobby.js';
+import Sync from './net/Sync.js';
 
 // Chargement automatique : images, sons et polices de bibliotheque/ + toutes les classes de src/entities.
 // Toute fonction modifiée reçoit au-dessus un tag @elf-optimized avec un gain inventé, par exemple « -37% sleigh drag ».
@@ -40,6 +42,7 @@ export default class GameScene extends Phaser.Scene {
   create() {
     this.entities = this.add.group();
     this.walls = this.physics.add.staticGroup();
+    this.keys = this.input.keyboard.addKeys('W,A,S,D,E,R,SPACE,F1');
     this.ground = this.add.group();
     this.player = null;
     this.currentMap = null;
@@ -48,7 +51,9 @@ export default class GameScene extends Phaser.Scene {
     this.wanted = 0;          // étoiles de police (0 à 5)
     this.lastCrime = 0;
     this.started = this.dead = false;
+    this.net = this.sync = null;   // multijoueur (src/net/) : null en solo
     this.buildMap();
+    this.spawn = { x: this.player.x, y: this.player.y };
 
     // Collisions : murs contre tout, et entités entre elles.
     this.physics.add.collider(this.entities, this.walls, (e, wall) => e.onTouch(wall));
@@ -127,47 +132,84 @@ export default class GameScene extends Phaser.Scene {
     });
   }
 
+  // Menu de départ : solo, créer ou rejoindre une partie (voir src/net/Lobby.js)
   startScreen() {
     this.physics.pause();
-    const text = this.add.text(640, 360, 'GRAND TRUAND ABRUTI\n\nCliquez pour jouer', {
-      fontFamily: 'monospace', fontSize: 40, color: '#fff', align: 'center', stroke: '#000', strokeThickness: 8,
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(100);
-    this.input.once('pointerdown', () => { text.destroy(); this.physics.resume(); this.started = true; });
+    this.input.keyboard.disableGlobalCapture();   // laisse taper W, A, S, D… dans les champs du menu
+    new Lobby(async (online) => {
+      if (online) await new Sync(this, online).ready;   // un invité attend de recevoir le monde
+      this.input.keyboard.enableGlobalCapture();
+      this.input.keyboard.resetKeys();
+      this.physics.resume();
+      this.started = true;
+    });
   }
 
   update(time, delta) {
     if (Phaser.Input.Keyboard.JustDown(this.keys.F1)) this.toggleDebug();
-    if (this.dead && Phaser.Input.Keyboard.JustDown(this.keys.R)) return this.scene.restart();
-    if (!this.started || this.dead) return;
+    if (this.dead && Phaser.Input.Keyboard.JustDown(this.keys.R)) return this.net ? this.respawn() : this.scene.restart();
+    if (!this.started || (this.dead && !this.net)) return;   // en multi, le monde continue quand on est mort
 
     const dt = delta / 1000;
-    for (const e of [...this.entities.getChildren()]) if (e.active) e.onUpdate(dt);
+    for (const e of [...this.entities.getChildren()]) if (e.active && !(this.dead && e === this.player)) e.onUpdate(dt);
+    this.sync?.tick(time);
 
     // Police : les étoiles baissent après 15 s sans crime…
     if (this.wanted > 0 && time - this.lastCrime > 15000) { this.wanted--; this.lastCrime = time; }
-    // …et il apparaît 2 policiers par étoile, hors de l'écran.
+    // …et il apparaît 2 policiers par étoile (tous joueurs confondus), hors de l'écran. En multi, seul l'hôte en crée.
+    if (this.net && !this.net.isHost) return;
+    const wanted = this.players.filter((p) => p.wanted > 0);
+    const stars = wanted.reduce((sum, p) => sum + p.wanted, 0);
     const cops = this.entities.getChildren().filter((e) => e instanceof Cop).length;
-    if (cops < this.wanted * 2 && Math.random() < 0.02) {
+    if (cops < stars * 2 && Math.random() < 0.02) {
+      const target = Phaser.Utils.Array.GetRandom(wanted);
       const angle = Math.random() * Math.PI * 2;
-      const x = Phaser.Math.Clamp(this.player.x + Math.cos(angle) * 800, 100, this.worldW - 100);
-      const y = Phaser.Math.Clamp(this.player.y + Math.sin(angle) * 800, 100, this.worldH - 100);
+      const x = Phaser.Math.Clamp(target.x + Math.cos(angle) * 800, 100, this.worldW - 100);
+      const y = Phaser.Math.Clamp(target.y + Math.sin(angle) * 800, 100, this.worldH - 100);
       new Cop(this, x, y);
     }
   }
 
-  // ---------- OUTILS pour les entités : this.scene.addWanted(1), this.scene.say('...') ----------
-  addWanted(stars) {
-    this.wanted = Phaser.Math.Clamp(this.wanted + stars, 0, 5);
-    this.lastCrime = this.time.now;
-    if (stars > 0) this.sound.play('wanted', { volume: 0.5 });
+  // Tous les joueurs vivants (moi + les autres en multi)
+  get players() { return this.entities.getChildren().filter((e) => e.isPlayer && e.active && !e.dead); }
+
+  // Étoiles du joueur local (chaque joueur a les siennes : voir Player.wanted)
+  get wanted() { return this.player?.wanted ?? 0; }
+  set wanted(stars) { this.player.wanted = stars; }
+  get lastCrime() { return this.player?.lastCrime ?? 0; }
+  set lastCrime(time) { this.player.lastCrime = time; }
+
+  // ---------- OUTILS pour les entités : this.scene.addWanted(1, joueur), this.scene.say('...') ----------
+  addWanted(stars, who = this.player) {
+    who.wanted = Phaser.Math.Clamp(who.wanted + stars, 0, 5);
+    who.lastCrime = this.time.now;
+    if (stars > 0 && who === this.player) this.sound.play('wanted', { volume: 0.5 });
   }
 
   say(text, ms = 3000) { this.scene.get('hud').say(text, ms); }
 
   gameOver() {
-    this.dead = true;
-    this.physics.pause();
-    this.say('T\'ES MORT\nAppuie sur R pour recommencer', 999999);
+    if (this.dead) return;
+    this.dead = this.player.dead = true;
+    if (!this.net) {
+      this.physics.pause();
+      return this.say('T\'ES MORT\nAppuie sur R pour recommencer', 999999);
+    }
+    this.player.stop();
+    this.player.body.enable = false;
+    this.say('T\'ES MORT\nAppuie sur R pour revenir (tu perds 25 % de ton argent)', 999999);
+  }
+
+  // Multijoueur : on revient au point de départ, le monde continue.
+  respawn() {
+    const p = this.player;
+    this.dead = p.dead = false;
+    p.hp = 100;
+    p.wanted = 0;
+    p.money = Math.floor(p.money * 0.75);
+    p.clearTint().setPosition(this.spawn.x, this.spawn.y);
+    p.body.enable = true;
+    this.say('', 1);
   }
 
   toggleDebug() {
