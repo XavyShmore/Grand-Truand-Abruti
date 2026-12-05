@@ -14,6 +14,7 @@ export const TILES = {
   '.': { image: 'road' },
   ',': { image: 'sidewalk' },
   '"': { image: 'grass' },
+  'あ': {image: 'building'}
 };
 
 export default `
