@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import MAP, { TILES } from './map.js';
+import casino, { TILES as CASINO_TILES, createCasinoTextures } from './CasinoMap.js';
 import Cop from './entities/Cop.js';
 
 // Chargement automatique : images, sons et polices de bibliotheque/ + toutes les classes de src/entities.
@@ -39,6 +40,10 @@ export default class GameScene extends Phaser.Scene {
   create() {
     this.entities = this.add.group();
     this.walls = this.physics.add.staticGroup();
+    this.ground = this.add.group();
+    this.player = null;
+    this.currentMap = null;
+    this.casinoPending = false;
     this.keys = this.input.keyboard.addKeys('W,A,S,D,E,R,SPACE,F1');
     this.wanted = 0;          // étoiles de police (0 à 5)
     this.lastCrime = 0;
@@ -46,7 +51,14 @@ export default class GameScene extends Phaser.Scene {
     this.buildMap();
 
     // Collisions : murs contre tout, et entités entre elles.
-    this.physics.add.collider(this.entities, this.walls, (e, wall) => e.onTouch(wall));
+    this.physics.add.collider(this.entities, this.walls, (e, wall) => {
+      e.onTouch(wall);
+      if ((e.isPlayer || e.driver?.isPlayer) && wall.texture.key === 'building'
+        && wall.x > TILE / 2 && wall.y > TILE / 2
+        && wall.x < this.worldW - TILE / 2 && wall.y < this.worldH - TILE / 2) {
+        this.buildCasino();
+      }
+    });
     this.physics.add.collider(this.entities, this.entities, null, (a, b) => {
       a.onTouch(b);
       b.onTouch(a);
@@ -61,28 +73,71 @@ export default class GameScene extends Phaser.Scene {
     this.startScreen();
   }
 
-  buildMap() {
+  buildMap(map = MAP) {
+    const tiles = map === casino ? CASINO_TILES : TILES;
+    if (map === casino) createCasinoTextures(this);
     const bySymbol = Object.fromEntries(CLASSES.filter((C) => C.symbol).map((C) => [C.symbol, C]));
-    const rows = MAP.trim().split('\n');
+    const rows = map.trim().split('\n');
     this.worldW = rows[0].length * TILE;
     this.worldH = rows.length * TILE;
     this.physics.world.setBounds(0, 0, this.worldW, this.worldH);
 
     rows.forEach((row, ty) => [...row].forEach((ch, tx) => {
       const x = tx * TILE + TILE / 2, y = ty * TILE + TILE / 2;
-      let tile = TILES[ch];
+      let tile = tiles[ch];
       if (!tile) {                                 // c'est une entité : sol = case de gauche
         const Class = bySymbol[ch];
-        if (!Class) throw new Error(`map.js : symbole inconnu « ${ch} » (ligne ${ty + 1} de la carte). Symboles connus : ${Object.keys(TILES).join(' ')} ${Object.keys(bySymbol).join(' ')}`);
-        const obj = new Class(this, x, y);
+        if (!Class) throw new Error(`Carte : symbole inconnu « ${ch} » (ligne ${ty + 1}). Symboles connus : ${Object.keys(tiles).join(' ')} ${Object.keys(bySymbol).join(' ')}`);
+        const obj = ch === 'P' && this.player ? this.player : new Class(this, x, y);
+        if (obj === this.player) {
+          obj.car = null;
+          obj.setVisible(true);
+          obj.body.enable = true;
+          obj.body.reset(x, y);
+        }
         if (obj.isPlayer) this.player = obj;
-        const left = TILES[row[tx - 1]];
-        tile = left && !left.wall ? left : TILES[','];
+        const left = tiles[row[tx - 1]];
+        tile = left && !left.wall ? left : tiles[','];
       }
-      if (tile.wall) this.walls.create(x, y, tile.image).setDepth(-10).isWall = true;
-      else this.add.image(x, y, tile.image).setDepth(-10);
+      if (tile.wall) {
+        this.walls.create(x, y, tile.image).setDepth(-10).isWall = true;
+        if (map === MAP && ch === '#' && tx > 0 && ty > 0
+          && tx < row.length - 1 && ty < rows.length - 1
+          && rows[ty - 1][tx] !== '#' && row[tx - 1] !== '#') {
+          this.ground.add(this.add.text(x + TILE, y, 'CASINO', {
+            fontFamily: 'monospace', fontSize: 16, color: '#ffda54',
+            backgroundColor: '#482030', padding: { x: 4, y: 2 },
+          }).setOrigin(0.5).setDepth(-9));
+        }
+      } else this.ground.add(this.add.image(x, y, tile.image).setDepth(-10));
     }));
     if (!this.player) throw new Error('map.js : il faut un joueur (P) sur la carte !');
+    this.currentMap = map;
+  }
+
+  buildCasino() {
+    this.changeMap(casino);
+  }
+
+  exitCasino() {
+    this.changeMap(MAP);
+  }
+
+  changeMap(map) {
+    if (this.currentMap === map || this.casinoPending) return;
+    this.casinoPending = true;
+    // Wait until Arcade Physics has finished processing the current collisions.
+    this.events.once('postupdate', () => {
+      this.entities.remove(this.player);
+      this.entities.clear(true, true);
+      this.walls.clear(true, true);
+      this.ground.clear(true, true);
+      this.entities.add(this.player);
+      this.buildMap(map);
+      this.cameras.main.setBounds(0, 0, this.worldW, this.worldH);
+      this.cameras.cameras.forEach((camera) => camera.centerOn(this.player.x, this.player.y));
+      this.casinoPending = false;
+    });
   }
 
   startScreen() {
@@ -133,5 +188,9 @@ export default class GameScene extends Phaser.Scene {
     world.drawDebug = !world.drawDebug;
     if (!world.debugGraphic) world.createDebugGraphic().setDepth(100);
     world.debugGraphic.clear().setVisible(world.drawDebug);
+  }
+
+  showCasino() {
+    this.buildCasino();
   }
 }
