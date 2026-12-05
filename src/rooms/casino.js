@@ -7,6 +7,6 @@ export default {
   name: 'CASINO',
   map,
   tiles: TILES,
-  symbols: { D: CasinoOwner },   // 'D' est aussi le dealer de munitions en ville : ici, c'est le proprio
+  symbols: { o: CasinoOwner },   // proprio du casino
   createTextures: createCasinoTextures,
 };

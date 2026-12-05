@@ -53,14 +53,7 @@ export default class GameScene extends Phaser.Scene {
     this.spawn = { x: this.player.x, y: this.player.y };
 
     // Collisions : murs contre tout, et entités entre elles.
-    this.physics.add.collider(this.entities, this.walls, (e, wall) => {
-      e.onTouch(wall);
-      if ((e === this.player || e.driver === this.player) && wall.texture.key === 'building'
-        && wall.x > TILE / 2 && wall.y > TILE / 2
-        && wall.x < this.worldW - TILE / 2 && wall.y < this.worldH - TILE / 2) {
-        this.buildCasino();
-      }
-    });
+    this.physics.add.collider(this.entities, this.walls, (e, wall) => e.onTouch(wall));
     this.physics.add.collider(this.entities, this.entities, null, (a, b) => {
       a.onTouch(b);
       b.onTouch(a);
@@ -77,13 +70,12 @@ export default class GameScene extends Phaser.Scene {
 
   // tiles : les tuiles de la carte ; symbols : entités propres à cette carte (prioritaires). Voir docs/SALLES.md.
   buildMap(map = MAP, tiles = TILES, symbols = {}) {
-    const tiles = map === casino ? CASINO_TILES : TILES;
-    if (map === casino) createCasinoTextures(this);
     const bySymbol = {};
     for (const C of CLASSES.filter((C) => Object.hasOwn(C, 'symbol') && C.symbol)) {
       if (bySymbol[C.symbol]) throw new Error(`Symbole « ${C.symbol} » utilisé deux fois : ${bySymbol[C.symbol].name} et ${C.name}. Choisis-en un autre.`);
       bySymbol[C.symbol] = C;
     }
+    Object.assign(bySymbol, symbols);   // symboles propres à la salle : prioritaires
     const rows = map.trim().split('\n');
     this.worldW = rows[0].length * TILE;
     this.worldH = rows.length * TILE;

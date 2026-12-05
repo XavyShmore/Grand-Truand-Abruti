@@ -25,8 +25,8 @@ function makeTexture(scene, key, c) {
 }
 
 export default class Arcade extends Entity {
-  static sprite = TEXTURE;
-  static symbol = 'Q';   // 'A' est grand-papa ; la borne est dans le casino (CasinoMap.js)
+  static sprite = 'arcade_cabinet';
+  static symbol = null;   // classe de base : chaque borne choisit son symbole
   static solid = true;
   static mapMarker = { color: 0xff00ff, r: 6, label: 'Arcade' };
 
@@ -87,7 +87,6 @@ export default class Arcade extends Entity {
         scene.started = true;
       }
       if (end) scene.say(end);
-      scene.say('Retour à la réalité. Les démons de Mars peuvent attendre.');
     };
     const onKey = (e) => { if (e.code === 'F10') { e.preventDefault(); quit(); } };
     close.addEventListener('click', quit);
