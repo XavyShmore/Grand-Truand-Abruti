@@ -608,3 +608,7 @@ keep reviewingf
 <summary>Background command "Restart dev server pointed at local relay" failed with exit code 127</summary>
 </task-notification>
 
+## 2026-12-04T21:03:31-05:00
+
+We want the app available on github pages
+
