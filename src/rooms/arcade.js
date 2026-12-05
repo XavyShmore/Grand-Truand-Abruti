@@ -1,5 +1,5 @@
 // Salle d'arcade : # = mur néon, . = plancher noir à damier, , = tapis cosmique.
-// A = borne d'arcade (DOOM), e = sortie, P = joueur, $ = argent.
+// Z = DOOM, W = ClassiCube, Q = Stunt Ride, e = sortie, P = joueur, $ = argent.
 const TILES = {
   '#': { image: 'arcade_wall', wall: true },
   '.': { image: 'arcade_floor' },
@@ -46,7 +46,7 @@ export default {
 #.Z..Z..Z..Z..#
 #.............#
 #..,,,,,,,,,..#
-#..,,,$,,,,,..#
+#.Q,,,$,,,,,Q.#
 #..,,,,,,,,,..#
 #.............#
 #.W..W..W..W..#
