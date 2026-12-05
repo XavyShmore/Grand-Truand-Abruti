@@ -67,7 +67,7 @@ export default {
     legL.rotation.z = swing;
     legR.rotation.z = -swing;
     // un personnage à terre (joueur mort, grand-papa blessé…) : couché sur le dos
-    const down = entity.isPlayer && entity.scene?.dead;
+    const down = entity.isPlayer && entity.dead;   // chaque joueur (moi ou un autre en multi)
     body.rotation.z = down ? Math.PI / 2 : 0;
     body.position.y = down ? 8 : 0;
     if (gem) {

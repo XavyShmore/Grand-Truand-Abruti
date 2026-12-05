@@ -4,7 +4,7 @@ import trumpDate from '../stories/trumpDate.js';
 
 export default class CasinoOwner extends Pedestrian {
   static sprite = 'casino_owner';
-  static symbol = 'd';
+  static symbol = 'o';   // 'D' est le dealer de munitions
 
   constructor(scene, x, y) {
     if (!scene.textures.exists('casino_owner')) {
